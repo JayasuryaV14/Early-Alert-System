@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Portal Performance Details</title>
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+  <!-- Chart.js and Socket.IO Client -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/socket.io-client@4.8.3/dist/socket.io.min.js"></script>
+  
+  <style>
+    :root {
+      --bg-gradient: linear-gradient(135deg, #090d16 0%, #020408 100%);
+      --panel-bg: rgba(13, 20, 38, 0.65);
+      --glass-border: rgba(255, 255, 255, 0.06);
+      --glow-green: rgba(34, 197, 94, 0.15);
+      --glow-red: rgba(239, 68, 68, 0.15);
+      --glow-yellow: rgba(250, 204, 21, 0.15);
+      
+      --color-online: #22c55e;
+      --color-offline: #ef4444;
+      --color-unstable: #facc15;
+      --color-text: #f1f5f9;
+      --color-text-muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Outfit', sans-serif;
+      background: var(--bg-gradient);
+      background-attachment: fixed;
+      color: var(--color-text);
+      min-height: 100vh;
+      padding: 30px 40px;
+    }
+
+    /* Container */
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    /* Header styling */
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 30px;
+    }
+
+    .header-info h1 {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 32px;
+      font-weight: 600;
+      letter-spacing: -0.5px;
+      margin-bottom: 5px;
+      background: linear-gradient(90deg, #3b82f6, #60a5fa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .header-info p {
+      color: var(--color-text-muted);
+      font-size: 15px;
+    }
+
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      text-decoration: none;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--glass-border);
+      color: var(--color-text);
+      padding: 10px 20px;
+      border-radius: 8px;
+      font-weight: 500;
+      font-size: 14px;
+      transition: background 0.2s, transform 0.2s;
+    }
+
+    .back-btn:hover {
+      background: rgba(255, 255, 255, 0.1);
+      transform: translateX(-2px);
+    }
+
+    /* Grid Layout */
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 25px;
+    }
+
+    @media (min-width: 900px) {
+      .dashboard-grid {
+        grid-template-columns: 3fr 1fr;
+      }
+    }
+
+    /* Glassmorphism Panel */
+    .panel {
+      background: var(--panel-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--glass-border);
+      border-radius: 16px;
+      padding: 25px;
+      box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+    }
+
+    .panel-title {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 18px;
+      font-weight: 500;
+      margin-bottom: 20px;
+      color: #fff;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* Status Info panel */
+    .metrics-sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .status-card {
+      text-align: center;
+      padding: 30px 20px;
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .status-badge {
+      display: inline-block;
+      padding: 8px 18px;
+      border-radius: 20px;
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+    }
+
+    .badge-online {
+      background: rgba(34, 197, 94, 0.15);
+      color: var(--color-online);
+      border: 1px solid rgba(34, 197, 94, 0.3);
+      box-shadow: 0 0 15px var(--glow-green);
+    }
+
+    .badge-offline {
+      background: rgba(239, 68, 68, 0.15);
+      color: var(--color-offline);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      box-shadow: 0 0 15px var(--glow-red);
+    }
+
+    .badge-unstable {
+      background: rgba(250, 204, 21, 0.15);
+      color: var(--color-unstable);
+      border: 1px solid rgba(250, 204, 21, 0.3);
+      box-shadow: 0 0 15px var(--glow-yellow);
+    }
+
+    .meta-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .meta-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--glass-border);
+    }
+
+    .meta-item:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .meta-label {
+      color: var(--color-text-muted);
+      font-size: 14px;
+    }
+
+    .meta-value {
+      font-weight: 600;
+      font-size: 14px;
+    }
+
+    /* Chart Box */
+    .chart-container {
+      position: relative;
+      height: 380px;
+      width: 100%;
+      margin-top: 10px;
+    }
+
+    /* Table */
+    .table-container {
+      overflow-x: auto;
+      margin-top: 15px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 14px;
+    }
+
+    th {
+      color: var(--color-text-muted);
+      font-weight: 500;
+      padding: 12px 16px;
+      border-bottom: 2px solid var(--glass-border);
+    }
+
+    td {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--glass-border);
+    }
+
+    tr:hover td {
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    .status-text {
+      font-weight: 600;
+    }
+
+    .loader {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 300px;
+      flex-direction: column;
+      gap: 15px;
+      color: var(--color-text-muted);
+    }
+
+    .spinner {
+      width: 40px;
+      height: 40px;
+      border: 4px solid var(--glass-border);
+      border-top-color: #3b82f6;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+
+<div class="container" id="appContent" style="display: none;">
+  <header class="header">
+    <div class="header-info">
+      <h1 id="portalName">Loading...</h1>
+      <p id="portalUrl">Loading URL...</p>
+    </div>
+    <a href="dashboard.html" class="back-btn">← Back to Dashboard</a>
+  </header>
+
+  <div class="dashboard-grid">
+    <!-- Main content: Graph -->
+    <div class="panel">
+      <div class="panel-title">
+        <span>Performance History (Last 50 checks)</span>
+        <span style="font-size: 13px; color: var(--color-text-muted); font-weight: normal;">Updates automatically</span>
+      </div>
+      <div class="chart-container">
+        <canvas id="historyChart"></canvas>
+      </div>
+    </div>
+
+    <!-- Sidebar: Status and Quick Info -->
+    <div class="metrics-sidebar">
+      <div class="panel status-card" id="statusCard">
+        <div class="status-badge" id="statusBadge">Checking</div>
+        <div style="font-size: 13px; color: var(--color-text-muted); margin-top: 5px;">Current Status</div>
+      </div>
+      
+      <div class="panel">
+        <h3 class="panel-title">Current Metrics</h3>
+        <div class="meta-list">
+          <div class="meta-item">
+            <span class="meta-label">Latency (Ping)</span>
+            <span class="meta-value" id="currPing">-</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-value" style="display:none"></span> <!-- spacing alignment helper -->
+            <span class="meta-label">HTTP Response Time</span>
+            <span class="meta-value" id="currResponse">-</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Packet Loss</span>
+            <span class="meta-value" id="currLoss">-</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Last Checked</span>
+            <span class="meta-value" id="currChecked">-</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Alert Notifications</span>
+            <span class="meta-value" id="currAlerts">-</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Full Width: Detailed Log Table -->
+    <div class="panel" style="grid-column: 1 / -1;">
+      <h3 class="panel-title">Recent Event Log</h3>
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>Timestamp</th>
+              <th>Status</th>
+              <th>Ping (ms)</th>
+              <th>HTTP Response (ms)</th>
+              <th>Packet Loss (%)</th>
+            </tr>
+          </thead>
+          <tbody id="logsTableBody">
+            <tr>
+              <td colspan="5" style="text-align: center; color: var(--color-text-muted);">No logs fetched yet.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="loader" id="appLoader">
+  <div class="spinner"></div>
+  <p>Fetching performance metrics...</p>
+</div>
+
+<script>
+  const params = new URLSearchParams(window.location.search);
+  const portalId = params.get("id");
+  const API_BASE = window.location.port === "5000" ? "" : "http://localhost:5000";
+
+  let historyChart = null;
+
+  if (!portalId) {
+    document.getElementById("appLoader").innerHTML = `<p style="color:#ef4444;font-weight:600">Error: No Portal ID provided.</p><br><a href="dashboard.html" class="back-btn">← Back to Dashboard</a>`;
+  } else {
+    document.addEventListener("DOMContentLoaded", initialize);
+  }
+
+  async function initialize() {
+    try {
+      // 1. Fetch portal metadata and initial logs
+      const portal = await fetchPortalMetadata();
+      const logs = await fetchPortalLogs();
+
+      // 2. Render UI
+      renderPortalDetails(portal);
+      renderLogsTable(logs);
+      renderChart(logs);
+
+      // 3. Setup real-time updates via Socket.IO
+      setupSocket();
+
+      // Show container, hide loader
+      document.getElementById("appLoader").style.display = "none";
+      document.getElementById("appContent").style.display = "block";
+    } catch (err) {
+      console.error(err);
+      document.getElementById("appLoader").innerHTML = `<p style="color:#ef4444;font-weight:600">Failed to load portal details.</p><p style="font-size:13px;color:var(--color-text-muted);margin-top:5px;">${err.message}</p><br><a href="dashboard.html" class="back-btn">← Back to Dashboard</a>`;
+    }
+  }
+
+  async function fetchPortalMetadata() {
+    const res = await fetch(`${API_BASE}/api/portals/${portalId}`);
+    if (!res.ok) throw new Error("Could not find portal metadata");
+    return await res.json();
+  }
+
+  async function fetchPortalLogs() {
+    const res = await fetch(`${API_BASE}/api/portals/${portalId}/logs`);
+    if (!res.ok) throw new Error("Could not fetch portal historical logs");
+    return await res.json();
+  }
+
+  function renderPortalDetails(portal) {
+    document.getElementById("portalName").textContent = portal.name;
+    document.getElementById("portalUrl").textContent = portal.url;
+    
+    // Update Badge
+    const badge = document.getElementById("statusBadge");
+    const card = document.getElementById("statusCard");
+    badge.className = "status-badge";
+    badge.textContent = portal.status;
+    
+    // Reset background and shadows
+    card.style.boxShadow = "none";
+    if (portal.status === "ONLINE") {
+      badge.classList.add("badge-online");
+      card.style.boxShadow = "0 0 15px rgba(34, 197, 94, 0.05)";
+    } else if (portal.status === "OFFLINE") {
+      badge.classList.add("badge-offline");
+      card.style.boxShadow = "0 0 15px rgba(239, 68, 68, 0.05)";
+    } else {
+      badge.classList.add("badge-unstable");
+      card.style.boxShadow = "0 0 15px rgba(250, 204, 21, 0.05)";
+    }
+
+    // Details sidebar
+    document.getElementById("currPing").textContent = portal.ping >= 0 ? `${portal.ping} ms` : "N/A";
+    document.getElementById("currResponse").textContent = portal.response >= 0 ? `${portal.response} ms` : "N/A";
+    document.getElementById("currLoss").textContent = `${portal.packetLoss ?? 0}%`;
+    document.getElementById("currChecked").textContent = portal.lastChecked || "Never checked";
+    
+    const alerts = document.getElementById("currAlerts");
+    alerts.textContent = portal.alertsEnabled !== false ? "Enabled" : "Disabled";
+    alerts.className = "meta-value " + (portal.alertsEnabled !== false ? "status-online" : "status-offline");
+  }
+
+  function renderLogsTable(logs) {
+    const tbody = document.getElementById("logsTableBody");
+    tbody.innerHTML = "";
+
+    if (logs.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--color-text-muted);">No check logs recorded yet.</td></tr>`;
+      return;
+    }
+
+    // Render in reverse order so latest logs are at the top
+    [...logs].reverse().forEach(log => {
+      const tr = document.createElement("tr");
+      const timeStr = new Date(log.createdAt).toLocaleString();
+      let statusClass = "status-online";
+      if (log.status === "OFFLINE") statusClass = "status-offline";
+      else if (log.status === "UNSTABLE") statusClass = "status-unstable";
+
+      tr.innerHTML = `
+        <td style="color: var(--color-text-muted);">${timeStr}</td>
+        <td><span class="status-text ${statusClass}">${log.status}</span></td>
+        <td>${log.ping >= 0 ? log.ping + ' ms' : 'N/A'}</td>
+        <td>${log.response >= 0 ? log.response + ' ms' : 'N/A'}</td>
+        <td>${log.packetLoss}%</td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  function renderChart(logs) {
+    const ctx = document.getElementById("historyChart").getContext("2d");
+    
+    const labels = logs.map(log => new Date(log.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+    const pingData = logs.map(log => log.ping >= 0 ? log.ping : null);
+    const responseData = logs.map(log => log.response >= 0 ? log.response : null);
+
+    if (historyChart) {
+      historyChart.destroy();
+    }
+
+    historyChart = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: labels,
+        datasets: [
+          {
+            label: "Ping Time (ms)",
+            data: pingData,
+            borderColor: "#3b82f6",
+            backgroundColor: "rgba(59, 130, 246, 0.05)",
+            borderWidth: 2,
+            tension: 0.3,
+            fill: true,
+            spanGaps: true
+          },
+          {
+            label: "HTTP Response (ms)",
+            data: responseData,
+            borderColor: "#a855f7",
+            backgroundColor: "rgba(168, 85, 247, 0.05)",
+            borderWidth: 2,
+            tension: 0.3,
+            fill: true,
+            spanGaps: true
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            labels: {
+              color: "#e2e8f0",
+              font: { family: "Outfit", size: 12 }
+            }
+          }
+        },
+        scales: {
+          x: {
+            grid: { color: "rgba(255, 255, 255, 0.03)" },
+            ticks: { color: "#94a3b8", font: { family: "Outfit", size: 10 } }
+          },
+          y: {
+            grid: { color: "rgba(255, 255, 255, 0.03)" },
+            ticks: { color: "#94a3b8", font: { family: "Outfit", size: 11 } },
+            beginAtZero: true
+          }
+        }
+      }
+    });
+  }
+
+  function setupSocket() {
+    if (typeof io === "undefined") {
+      console.error("Socket.IO client failed to load in graph.html");
+      return;
+    }
+
+    const socket = io(API_BASE || undefined);
+
+    socket.on("portal-update", async (updatedPortal) => {
+      if (updatedPortal._id === portalId) {
+        // Update general details
+        renderPortalDetails(updatedPortal);
+        
+        // Fetch updated logs and refresh chart/table
+        try {
+          const logs = await fetchPortalLogs();
+          renderLogsTable(logs);
+          
+          // Smoothly update chart data
+          const labels = logs.map(log => new Date(log.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+          const pingData = logs.map(log => log.ping >= 0 ? log.ping : null);
+          const responseData = logs.map(log => log.response >= 0 ? log.response : null);
+
+          if (historyChart) {
+            historyChart.data.labels = labels;
+            historyChart.data.datasets[0].data = pingData;
+            historyChart.data.datasets[1].data = responseData;
+            historyChart.update();
+          }
+        } catch (e) {
+          console.error("Error updating logs real-time:", e);
+        }
+      }
+    });
+  }
+</script>
+
+</body>
+</html>
